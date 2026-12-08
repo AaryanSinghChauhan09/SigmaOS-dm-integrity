@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-dm-integrity — device-mapper integrity target inspector.
 //!
 //! Parses `dmsetup table`/`status` output, identifies integrity
