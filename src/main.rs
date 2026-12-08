@@ -1,164 +1,79 @@
-//! SigmaOS-dm-integrity — CLI over the persistent integrity store.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! sigmaos-dmintegrity — device-mapper integrity inspector.
 //!
-//! Commands:
-//!   integrity add <id> <name> [kind] [detail]
-//!   integrity list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
-//!
-//! Store location: `--store PATH`, `$SIGMAOS_DM_INTEGRITY_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/dm-integrity.db`.
+//! Usage:
+//!   sigmaos-dmintegrity targets        # integrity targets + params
+//!   sigmaos-dmintegrity status         # dm status for integrity targets
+//!   sigmaos-dmintegrity all            # all dm target types
 
-use std::path::PathBuf;
+use dm_integrity as lib;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use dm_integrity::{DmIntegrity, Event, Integrity};
-
-fn fail(msg: impl std::fmt::Display) -> ExitCode {
-    eprintln!("sigmaos-dm-integrity: {msg}");
-    ExitCode::FAILURE
-}
-
-fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-dm-integrity [--store PATH] <command>\n\
-         \n\
-         commands:\n\
-         \x20 integrity add <id> <name> [kind] [detail]\n\
-         \x20 integrity list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
-    );
-    std::process::exit(2);
-}
-
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_DM_INTEGRITY_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/dm-integrity.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/dm-integrity.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("dm-integrity.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
-    }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
-        usage();
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        eprintln!("usage: sigmaos-dmintegrity <targets|status|all>");
+        return ExitCode::from(2);
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match DmIntegrity::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "integrity" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_integrity(Integrity {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    match args[1].as_str() {
+        "targets" => match lib::table() {
+            Ok(t) => {
+                let v = lib::parse_table(&t);
+                if v.is_empty() {
+                    println!("no integrity targets");
                 }
-            }
-            Some("list") => {
-                for it in store.integritys() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
+                for i in &v {
+                    println!(
+                        "{}: journal={} data={} mode={:?} hash={} buf={:?} fix={}",
+                        i.name,
+                        i.journal_dev,
+                        i.data_dev,
+                        i.mode,
+                        i.hash,
+                        i.buffer_sectors,
+                        i.fix_payload
+                    );
                 }
+                println!("{} integrity target(s)", v.len());
+                ExitCode::SUCCESS
             }
-            _ => usage(),
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
         },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+        "status" => match (lib::table(), lib::status()) {
+            (Ok(t), Ok(st)) => {
+                let v = lib::parse_table(&t);
+                for i in &v {
+                    let s = st.get(&i.name).map(String::as_str).unwrap_or("?");
+                    println!("{}: {}", i.name, s);
                 }
+                println!("{} integrity target(s)", v.len());
+                ExitCode::SUCCESS
             }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
+            (Err(e), _) | (_, Err(e)) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
             }
-            _ => usage(),
         },
-        "stats" => {
-            println!("integritys: {}", store.integrity_count());
-            println!("events: {}", store.event_count());
-        }
-        _ => usage(),
-    }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
+        "all" => match lib::table() {
+            Ok(t) => {
+                let m = lib::all_targets(&t);
+                for (n, ty) in &m {
+                    println!("{n}: {ty}");
+                }
+                println!("{} dm target(s)", m.len());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        },
+        _ => {
+            eprintln!("usage: sigmaos-dmintegrity <targets|status|all>");
+            ExitCode::from(2)
         }
     }
-    ExitCode::SUCCESS
 }
