@@ -1,6 +1,6 @@
 ---
 name: sigmaos-dm-integrity-maintenance
-description: Maintain SigmaOS-dm-integrity (system): dm-integrity component
+description: "Maintain SigmaOS-dm-integrity (system): dm-integrity component"
 ---
 
 # SigmaOS-dm-integrity Maintenance & Parity Skill
