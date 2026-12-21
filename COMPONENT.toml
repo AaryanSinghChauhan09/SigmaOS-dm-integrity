@@ -3,7 +3,7 @@ name = "SigmaOS-dm-integrity"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "dm-integrity component"
+description = "device-mapper integrity target inspector"
 upstream = []
 
 [contract]

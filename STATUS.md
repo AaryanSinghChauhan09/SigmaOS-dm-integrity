@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** dm-integrity component
+- **Description:** device-mapper integrity target inspector
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-dm-integrity` · Version `0.1.0` · Kind `filesystem` · Category `Filesystem`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No
