@@ -7,7 +7,7 @@ description = "device-mapper integrity target inspector"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-dm-integrity"]
 depends_on = []
 
 [maturity]
