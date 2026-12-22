@@ -3,7 +3,7 @@ name = "SigmaOS-dm-integrity"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "SigmaOS dm-integrity component - filesystem"
+description = "device-mapper integrity target inspector"
 
 [lib]
 name = "dm_integrity"
