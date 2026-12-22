@@ -1,6 +1,6 @@
 # SigmaOS-dm-integrity
 
-- **Description:** dm-integrity component
+- **Description:** device-mapper integrity target inspector
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~263 non-empty LOC
 - **Tests:** `tests/` present
