@@ -4,7 +4,7 @@ dm-integrity component
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-dm-integrity`
 - **Maturity:** Implemented
 - **Language:** rust
 
